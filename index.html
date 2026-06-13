@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>漢字さいくつクラフト</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0;touch-action:manipulation}
+  html,body{height:100%;overscroll-behavior:none}
+  body{
+    background:linear-gradient(#6FBBE0 0%,#9AD7F5 55%,#BCE6FF 100%);
+    font-family:'Hiragino Maru Gothic ProN','BIZ UDGothic','Yu Gothic',sans-serif;
+    color:#2B2118; min-height:100vh; -webkit-user-select:none; user-select:none;
+    -webkit-text-size-adjust:100%;
+  }
+  #app{max-width:540px;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom))}
+  .pix{font-weight:900;letter-spacing:1px;text-shadow:2px 2px 0 rgba(43,33,24,.25);color:#fff}
+  button{font-family:inherit;cursor:pointer;border:none;font-weight:900}
+  .bb{border-radius:8px;border:3px solid #2B2118;box-shadow:0 5px 0 #2B2118;transition:transform .06s}
+  .bb:active{transform:translateY(4px);box-shadow:0 1px 0 #2B2118}
+  .card{background:#E8E4D8;border:4px solid #2B2118;border-radius:12px;padding:16px}
+  .tag{display:inline-block;background:#F2C14E;border-radius:4px;padding:1px 7px;font-size:11px;font-weight:900}
+  .opt{padding:16px 6px;background:#E8E4D8;font-size:18px}
+  .opt.kj{font-size:30px}
+  .opt.good{background:#7CCB6B}
+  .opt.bad{background:#E07A6B;animation:shake .3s}
+  .chip{padding:8px 2px;border:3px solid #2B2118;border-radius:6px;background:rgba(232,228,216,.6);font-size:19px;font-weight:900;box-shadow:0 3px 0 #2B2118}
+  .chip.on{background:#F2C14E}
+  input{font-family:inherit;border:3px solid #2B2118;border-radius:8px;padding:8px;font-size:16px;width:100%}
+  @keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.1)}100%{transform:scale(1);opacity:1}}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  @keyframes rise{from{transform:translateY(10px);opacity:0}to{transform:translateY(0);opacity:1}}
+  .pop{animation:pop .35s}.rise{animation:rise .3s}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  .tegakiRow{display:flex;flex-direction:column;gap:8px;align-items:center}
+  .cell{position:relative;width:130px;height:130px;background:#fff;border:4px solid #2B2118;border-radius:12px;overflow:hidden;touch-action:none}
+  .cell.big{width:240px;height:240px}
+  .guide{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:400;color:rgba(43,33,24,.13);pointer-events:none;font-family:'Hiragino Mincho ProN','Yu Mincho',serif;line-height:1}
+  .gridlines{position:absolute;inset:0;pointer-events:none}
+  .gridlines::before{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:2px dashed rgba(181,64,47,.3)}
+  .gridlines::after{content:"";position:absolute;top:50%;left:0;right:0;border-top:2px dashed rgba(181,64,47,.3)}
+  .cell canvas{position:absolute;inset:0}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+/* ============================================================
+   漢字さいくつクラフト v2 — iPad単独動作(オフラインOK)
+   小5(光村図書の学習順を目安)+小4ふりかえり
+   データ形式: [漢字, 例語, 読み, 読み方(音訓), 成り立ち, [なかまのことば...]]
+   ============================================================ */
+const UNITS=[
+{name:"1学期 ①",list:[
+["永","永遠","えいえん","音:エイ 訓:なが(い)","水が長く流れるようすの形から","永久(えいきゅう)|永住(えいじゅう)"],
+["久","永久","えいきゅう","音:キュウ・ク 訓:ひさ(しい)","人を後ろからささえ、長くとどめる形","久しぶり|持久走(じきゅうそう)"],
+["旧","旧友","きゅうゆう","音:キュウ","「ふるい・むかしの」という意味","旧式(きゅうしき)|新旧(しんきゅう)"],
+["任","任せる","まかせる","音:ニン 訓:まか(せる)","人+壬(になう)→仕事をひきうける","任務(にんむ)|責任(せきにん)"],
+["経","経験","けいけん","音:ケイ・キョウ 訓:へ(る)","糸+巠→はたおりのたて糸→すじ道","経由(けいゆ)|お経(きょう)"],
+["統","統一","とういつ","音:トウ 訓:す(べる)","糸+充→糸をひとつにまとめる","統計(とうけい)|伝統(でんとう)"],
+["句","句点","くてん","音:ク","ことばのひと区切りという意味","俳句(はいく)|文句(もんく)"],
+["序","順序","じゅんじょ","音:ジョ","广(建物)+予→ならびの順番","序文(じょぶん)|序曲(じょきょく)"],
+["確","確かめる","たしかめる","音:カク 訓:たし(か)","石+隺→石のようにかたい=たしか","確実(かくじつ)|正確(せいかく)"],
+["述","述べる","のべる","音:ジュツ 訓:の(べる)","しんにょう(進む)+朮→順にのべる","記述(きじゅつ)|口述(こうじゅつ)"],
+["慣","慣れる","なれる","音:カン 訓:な(れる)","忄(心)+貫(つらぬく)→心がなじむ","習慣(しゅうかん)|慣用句(かんようく)"],
+["設","設計","せっけい","音:セツ 訓:もう(ける)","言+殳→ことばで指図して作る","設備(せつび)|建設(けんせつ)"]]},
+{name:"1学期 ②",list:[
+["飼","飼育","しいく","音:シ 訓:か(う)","食+司→えさをやって動物を養う","飼い主(かいぬし)|飼料(しりょう)"],
+["構","構成","こうせい","音:コウ 訓:かま(える)","木+冓(組む)→木を組み立てる","構造(こうぞう)|心構え(こころがまえ)"],
+["際","実際","じっさい","音:サイ 訓:きわ","こざとへん(丘)+祭→もののさかい目","国際(こくさい)|窓際(まどぎわ)"],
+["限","限界","げんかい","音:ゲン 訓:かぎ(る)","こざとへん+艮→ここまでという区切り","期限(きげん)|無限(むげん)"],
+["妻","夫妻","ふさい","音:サイ 訓:つま","かんざしをつけた女性の形から","妻子(さいし)|愛妻(あいさい)"],
+["提","提案","ていあん","音:テイ 訓:さ(げる)","扌(手)+是→手にさげて差し出す","提出(ていしゅつ)|前提(ぜんてい)"],
+["似","似顔絵","にがおえ","音:ジ 訓:に(る)","人+以→人がまねて、にせる","類似(るいじ)|似合う(にあう)"],
+["修","修理","しゅうり","音:シュウ 訓:おさ(める)","人の姿をきれいに整え直す形","修学旅行(しゅうがくりょこう)|研修(けんしゅう)"],
+["報","報告","ほうこく","音:ホウ 訓:むく(いる)","「しらせる・むくいる」という意味","予報(よほう)|情報(じょうほう)"],
+["容","内容","ないよう","音:ヨウ","宀(家)+谷→中に入れる・受け入れる","容器(ようき)|美容(びよう)"],
+["易","容易","ようい","音:エキ・イ 訓:やさ(しい)","トカゲの形から→「かわる・やさしい」","貿易(ぼうえき)|安易(あんい)"],
+["益","利益","りえき","音:エキ","皿から水があふれる形→ふえる・ため","有益(ゆうえき)|益虫(えきちゅう)"]]},
+{name:"1学期 ③",list:[
+["損","損害","そんがい","音:ソン 訓:そこ(なう)","扌(手)+員→へらす・そこなう","損失(そんしつ)|破損(はそん)"],
+["貸","貸す","かす","音:タイ 訓:か(す)","貝(お金)+代→お金を人にわたす","貸出(かしだし)|賃貸(ちんたい)"],
+["居","居間","いま","音:キョ 訓:い(る)","人がすわって落ち着く形","住居(じゅうきょ)|居場所(いばしょ)"],
+["暴","暴れる","あばれる","音:ボウ・バク 訓:あば(れる)","日に米をさらす形→はげしい","暴風(ぼうふう)|乱暴(らんぼう)"],
+["支","支える","ささえる","音:シ 訓:ささ(える)","手で木の枝を持つ形","支店(してん)|支持(しじ)"],
+["技","技術","ぎじゅつ","音:ギ 訓:わざ","扌(手)+支→手で行う「わざ」","競技(きょうぎ)|特技(とくぎ)"],
+["術","手術","しゅじゅつ","音:ジュツ","行+朮→道すじ・やり方","美術(びじゅつ)|芸術(げいじゅつ)"],
+["雑","雑草","ざっそう","音:ザツ・ゾウ","いろいろなものが混ざるという意味","複雑(ふくざつ)|雑木林(ぞうきばやし)"],
+["誌","雑誌","ざっし","音:シ","言+志→書きしるしたもの","日誌(にっし)|週刊誌(しゅうかんし)"],
+["招","招待","しょうたい","音:ショウ 訓:まね(く)","扌(手)+召→手でまねく","招集(しょうしゅう)|手招き(てまねき)"],
+["効","効果","こうか","音:コウ 訓:き(く)","交+力→力がきく・ききめ","有効(ゆうこう)|効率(こうりつ)"],
+["率","能率","のうりつ","音:リツ・ソツ 訓:ひき(いる)","鳥をとるあみの形→ひきいる・わりあい","確率(かくりつ)|引率(いんそつ)"]]},
+{name:"2学期 ①",list:[
+["燃","燃える","もえる","音:ネン 訓:も(える)","火+然→火がもえる","燃料(ねんりょう)|再燃(さいねん)"],
+["比","比べる","くらべる","音:ヒ 訓:くら(べる)","人が二人ならんだ形","比例(ひれい)|対比(たいひ)"],
+["減","減る","へる","音:ゲン 訓:へ(る)","氵(水)+咸→水がへる","減少(げんしょう)|加減(かげん)"],
+["増","増える","ふえる","音:ゾウ 訓:ふ(える)・ま(す)","土+曽→土をかさねてふやす","増加(ぞうか)|急増(きゅうぞう)"],
+["質","質問","しつもん","音:シツ・シチ","貝(お金)+斦→中身・なかみのねうち","性質(せいしつ)|質屋(しちや)"],
+["義","正義","せいぎ","音:ギ","羊+我→正しい行いという意味","意義(いぎ)|義務(ぎむ)"],
+["講","講堂","こうどう","音:コウ","言+冓→話して教える","講師(こうし)|講演(こうえん)"],
+["興","興味","きょうみ","音:キョウ・コウ 訓:おこ(す)","みんなで物を持ち上げる形→おこす・楽しむ","復興(ふっこう)|新興(しんこう)"],
+["件","事件","じけん","音:ケン","人+牛→「ことがら」を数えることば","条件(じょうけん)|用件(ようけん)"],
+["編","編集","へんしゅう","音:ヘン 訓:あ(む)","糸+扁→糸であんで、まとめる","編成(へんせい)|長編(ちょうへん)"],
+["検","検査","けんさ","音:ケン","木+僉→くわしくしらべる","検定(けんてい)|点検(てんけん)"],
+["査","調査","ちょうさ","音:サ","木+且→しらべるという意味","検査(けんさ)|調査隊(ちょうさたい)"]]},
+{name:"2学期 ②",list:[
+["評","評判","ひょうばん","音:ヒョウ","言+平→公平にねうちを定める","評価(ひょうか)|批評(ひひょう)"],
+["判","判断","はんだん","音:ハン・バン","半+刀→半分に切り分けて決める","判定(はんてい)|裁判(さいばん)"],
+["断","断る","ことわる","音:ダン 訓:ことわ(る)・た(つ)","糸とおの→糸をたち切る","判断(はんだん)|横断(おうだん)"],
+["情","感情","かんじょう","音:ジョウ・セイ 訓:なさ(け)","忄(心)+青→心の動き","情報(じょうほう)|友情(ゆうじょう)"],
+["製","製品","せいひん","音:セイ","制+衣→布をたって作る","製造(せいぞう)|手製(てせい)"],
+["造","造船","ぞうせん","音:ゾウ 訓:つく(る)","しんにょう+告→作り上げる","造形(ぞうけい)|木造(もくぞう)"],
+["績","成績","せいせき","音:セキ","糸+責→糸をつむぐ→つみ重ねた成果","業績(ぎょうせき)|功績(こうせき)"],
+["規","規則","きそく","音:キ","円をかくコンパスの意味→きまり","規模(きぼ)|定規(じょうぎ)"],
+["則","法則","ほうそく","音:ソク","貝+刀→きまり・ルール","規則(きそく)|原則(げんそく)"],
+["条","条件","じょうけん","音:ジョウ","木の細い枝→すじ・かじょう","条文(じょうぶん)|条約(じょうやく)"],
+["価","価格","かかく","音:カ 訓:あたい","人+商売→品物のねだん","定価(ていか)|物価(ぶっか)"],
+["格","合格","ごうかく","音:カク・コウ","木+各→木のわく→きまり・くらい","性格(せいかく)|資格(しかく)"]]},
+{name:"2学期 ③",list:[
+["状","状態","じょうたい","音:ジョウ","「すがた・ようす」と「手紙」の意味","賞状(しょうじょう)|年賀状(ねんがじょう)"],
+["態","態度","たいど","音:タイ","能+心→心のありさま","状態(じょうたい)|形態(けいたい)"],
+["勢","大勢","おおぜい","音:セイ 訓:いきお(い)","力を合わせる→いきおい","姿勢(しせい)|勢力(せいりょく)"],
+["姿","姿","すがた","音:シ 訓:すがた","次+女→身なり・かたち","姿勢(しせい)|後ろ姿(うしろすがた)"],
+["示","示す","しめす","音:ジ・シ 訓:しめ(す)","神にそなえ物をのせる台の形","表示(ひょうじ)|指示(しじ)"],
+["証","証明","しょうめい","音:ショウ","言+正→ことばで正しいとあかす","証人(しょうにん)|学生証(がくせいしょう)"],
+["演","演技","えんぎ","音:エン","氵(水)+寅→のびひろげる→演じる","演奏(えんそう)|講演(こうえん)"],
+["賞","賞状","しょうじょう","音:ショウ","貝(お金)+尚→ほうびをあたえる","賞品(しょうひん)|入賞(にゅうしょう)"],
+["罪","犯罪","はんざい","音:ザイ 訓:つみ","あみ+非→悪い事をあみでとらえる","謝罪(しゃざい)|罪人(ざいにん)"],
+["犯","犯人","はんにん","音:ハン 訓:おか(す)","犭(犬)+卩→きまりをやぶる","防犯(ぼうはん)|犯行(はんこう)"],
+["防","防止","ぼうし","音:ボウ 訓:ふせ(ぐ)","こざとへん(土手)+方→水をふせぐ","防災(ぼうさい)|予防(よぼう)"],
+["災","防災","ぼうさい","音:サイ 訓:わざわ(い)","川(水害)+火(火事)→わざわい","災害(さいがい)|火災(かさい)"]]},
+{name:"3学期 ①",list:[
+["害","害虫","がいちゅう","音:ガイ","じゃまをして傷つけるという意味","災害(さいがい)|公害(こうがい)"],
+["救","救助","きゅうじょ","音:キュウ 訓:すく(う)","求+攵→助けを求める人をすくう","救急車(きゅうきゅうしゃ)|救命(きゅうめい)"],
+["護","看護","かんご","音:ゴ","言+蒦→かばいまもる","保護(ほご)|護衛(ごえい)"],
+["衛","衛星","えいせい","音:エイ","行+韋→まわりを回ってまもる","衛生(えいせい)|防衛(ぼうえい)"],
+["略","省略","しょうりゃく","音:リャク","田+各→区切る→はぶく・はかりごと","戦略(せんりゃく)|略図(りゃくず)"],
+["領","大統領","だいとうりょう","音:リョウ","令+頁(頭)→かなめ・おさめる","領土(りょうど)|要領(ようりょう)"],
+["政","政治","せいじ","音:セイ・ショウ 訓:まつりごと","正+攵→正しくおさめる","政府(せいふ)|行政(ぎょうせい)"],
+["史","歴史","れきし","音:シ","記録をとる役人の手の形","史上(しじょう)|日本史(にほんし)"],
+["識","知識","ちしき","音:シキ","言+音+戈→見分けて知る","意識(いしき)|常識(じょうしき)"],
+["額","金額","きんがく","音:ガク 訓:ひたい","客+頁(頭)→ひたい→かかげる「がく」","全額(ぜんがく)|半額(はんがく)"],
+["富","豊富","ほうふ","音:フ・フウ 訓:と(む)","宀(家)+畐→家に物がみちる","富士山(ふじさん)|貧富(ひんぷ)"],
+["豊","豊かだ","ゆたかだ","音:ホウ 訓:ゆた(か)","食べ物をうつわに高くもった形","豊作(ほうさく)|豊富(ほうふ)"]]},
+{name:"3学期 ②",list:[
+["貧","貧しい","まずしい","音:ヒン・ビン 訓:まず(しい)","貝(お金)+分→お金が分かれて少ない","貧血(ひんけつ)|貧弱(ひんじゃく)"],
+["夢","夢中","むちゅう","音:ム 訓:ゆめ","夜にぼんやり見えるもの→ゆめ","初夢(はつゆめ)|悪夢(あくむ)"],
+["余","余る","あまる","音:ヨ 訓:あま(る)","ゆとりがある・のこるという意味","余分(よぶん)|余白(よはく)"],
+["預","預ける","あずける","音:ヨ 訓:あず(ける)","予+頁→前もってまかせる","預金(よきん)|預かり物(あずかりもの)"],
+["迷","迷子","まいご","音:メイ 訓:まよ(う)","しんにょう+米→道がわからなくなる","迷路(めいろ)|迷惑(めいわく)"],
+["解","解決","かいけつ","音:カイ・ゲ 訓:と(く)","角+刀+牛→牛の角を切り分ける→とく","理解(りかい)|解説(かいせつ)"],
+["圧","気圧","きあつ","音:アツ","厂(がけ)+土→上からおさえつける","圧力(あつりょく)|血圧(けつあつ)"],
+["在","現在","げんざい","音:ザイ 訓:あ(る)","才+土→そこに「ある」","存在(そんざい)|在校生(ざいこうせい)"],
+["現","現れる","あらわれる","音:ゲン 訓:あらわ(れる)","王(玉)+見→玉の光が見えてくる","現実(げんじつ)|表現(ひょうげん)"],
+["基","基本","きほん","音:キ 訓:もと","其+土→建物の土台","基地(きち)|基準(きじゅん)"],
+["責","責任","せきにん","音:セキ 訓:せ(める)","貝+朿→お金を取り立てる→せめる","責務(せきむ)|自責(じせき)"],
+["仮","仮面","かめん","音:カ・ケ 訓:かり","人+反→かりの・まにあわせ","仮定(かてい)|仮病(けびょう)"]]}
+];
+const REVIEW4=[
+["必","必要","ひつよう","音:ヒツ 訓:かなら(ず)","",""],["然","自然","しぜん","音:ゼン・ネン","",""],
+["願","願い","ねがい","音:ガン 訓:ねが(う)","",""],["観","観察","かんさつ","音:カン","",""],
+["完","完成","かんせい","音:カン","",""],["結","結果","けっか","音:ケツ 訓:むす(ぶ)","",""],
+["続","続ける","つづける","音:ゾク 訓:つづ(く)","",""],["熱","熱中","ねっちゅう","音:ネツ 訓:あつ(い)","",""],
+["努","努力","どりょく","音:ド 訓:つと(める)","",""],["笑","笑う","わらう","音:ショウ 訓:わら(う)","",""],
+["泣","泣く","なく","音:キュウ 訓:な(く)","",""],["飛","飛ぶ","とぶ","音:ヒ 訓:と(ぶ)","",""],
+["勇","勇気","ゆうき","音:ユウ 訓:いさ(む)","",""],["静","静かだ","しずかだ","音:セイ 訓:しず(か)","",""],
+["清","清流","せいりゅう","音:セイ 訓:きよ(い)","",""],["冷","冷たい","つめたい","音:レイ 訓:つめ(たい)・ひ(える)","",""],
+["浅","浅い","あさい","音:セン 訓:あさ(い)","",""],["失","失敗","しっぱい","音:シツ 訓:うしな(う)","",""],
+["約","約束","やくそく","音:ヤク","",""],["例","例えば","たとえば","音:レイ 訓:たと(える)","",""],
+["栄","栄養","えいよう","音:エイ 訓:さか(える)","",""],["養","養分","ようぶん","音:ヨウ 訓:やしな(う)","",""],
+["候","天候","てんこう","音:コウ","",""],["各","各地","かくち","音:カク 訓:おのおの","",""]];
+
+const mk=(e,u)=>({k:e[0],w:e[1],r:e[2],yomi:e[3],nari:e[4],rel:e[5]?e[5].split("|"):[],unit:u});
+
+/* かんぺきくん5年(上)対応:各回の出題語と読みのリスト(t=テスト, d=できるかな) */
+const KANPEKI=[
+{name:"たしかめ",title:"四年生で習った漢字",t:[["害","がい"],["旗","はた"],["給食","きゅうしょく"],["初夏","しょか"],["観察","かんさつ"],["利用","りよう"],["包帯","ほうたい"],["英語","えいご"],["投票所","とうひょうじょ"],["商店街","しょうてんがい"],["照れる","てれる"],["唱える","となえる"],["関わる","かかわる"],["散る","ちる"],["積もる","つもる"],["働く","はたらく"],["連なる","つらなる"],["挙げる","あげる"],["覚める","さめる"],["満たす","みたす"]],d:[]},
+{name:"テスト1",title:"銀色の裏地 ほか",t:[["想像","そうぞう"],["経験","けいけん"],["信条","しんじょう"],["印象","いんしょう"],["絶対","ぜったい"],["厚い","あつい"],["席","せき"],["賞状","しょうじょう"],["喜ぶ","よろこぶ"],["理解","りかい"]],d:[["経る","へる"],["情け","なさけ"],["象","ぞう"],["絶つ","たつ"],["喜色","きしょく"],["解く","とく"]]},
+{name:"テスト2",title:"図書館を使いこなそう",t:[["分類","ぶんるい"],["内容","ないよう"],["技術","ぎじゅつ"],["適切","てきせつ"],["出典","しゅってん"],["許可","きょか"],["必要","ひつよう"],["関連","かんれん"],["複数","ふくすう"],["選ぶ","えらぶ"]],d:[["容器","ようき"],["芸術","げいじゅつ"],["最適","さいてき"],["許す","ゆるす"],["不可欠","ふかけつ"],["複写","ふくしゃ"]]},
+{name:"テスト3",title:"漢字の成り立ち(1)",t:[["構図","こうず"],["桜","さくら"],["八分","はちぶ"],["一丸","いちがん"],["銅","どう"],["破れる","やぶれる"],["修復","しゅうふく"],["他","ほか"],["眼科","がんか"],["停車","ていしゃ"]],d:[["構える","かまえる"],["破片","はへん"],["修める","おさめる"],["復元","ふくげん"],["肉眼","にくがん"],["停電","ていでん"]]},
+{name:"テスト4",title:"漢字の成り立ち(2)",t:[["直ちに","ただちに"],["祖父母","そふぼ"],["赤飯","せきはん"],["準備","じゅんび"],["貿易","ぼうえき"],["国際","こくさい"],["会議","かいぎ"],["愛犬","あいけん"],["説明","せつめい"],["清潔","せいけつ"]],d:[["先祖","せんぞ"],["準決勝","じゅんけっしょう"],["備わる","そなわる"],["易しい","やさしい"],["実際","じっさい"],["潔白","けっぱく"]]},
+{name:"テスト5",title:"きいて、きいて、きいてみよう ほか",t:[["質問","しつもん"],["側面","そくめん"],["順番","じゅんばん"],["報告","ほうこく"],["所属","しょぞく"],["参加","さんか"],["選手","せんしゅ"],["確かめる","たしかめる"],["表情","ひょうじょう"],["意識","いしき"]],d:[["品質","ひんしつ"],["報道","ほうどう"],["告げる","つげる"],["金属","きんぞく"],["正確","せいかく"],["知識","ちしき"]]},
+{name:"テスト6",title:"言葉の意味が分かること ほか",t:[["原因","げんいん"],["西部","せいぶ"],["丸太","まるた"],["造る","つくる"],["似る","にる"],["限る","かぎる"],["留学生","りゅうがくせい"],["表現","ひょうげん"],["構成","こうせい"],["直接","ちょくせつ"]],d:[["要因","よういん"],["木造","もくぞう"],["空似","そらに"],["限定","げんてい"],["留守番","るすばん"],["現れる","あらわれる"]]},
+{name:"テスト7",title:"日常を十七音で/敬語",t:[["応じる","おうじる"],["大勢","おおぜい"],["氷河","ひょうが"],["歴史","れきし"],["新幹線","しんかんせん"],["招く","まねく"],["句","く"],["日常","にちじょう"],["留める","とめる"],["順序","じゅんじょ"]],d:[["応える","こたえる"],["勢い","いきおい"],["銀河","ぎんが"],["幹","みき"],["招待","しょうたい"],["常","つね"]]},
+{name:"テスト8",title:"古典の世界(一) ほか",t:[["古典","こてん"],["経る","へる"],["武士","ぶし"],["絶える","たえる"],["資料","しりょう"],["調査","ちょうさ"],["解決","かいけつ"],["性別","せいべつ"],["非常口","ひじょうぐち"],["総合的","そうごうてき"]],d:[["武者","むしゃ"],["力士","りきし"],["資格","しかく"],["検査","けんさ"],["性格","せいかく"],["総数","そうすう"]]},
+{name:"テスト9",title:"同じ読み方の漢字(1)",t:[["熱い","あつい"],["訓","くん"],["差す","さす"],["景色","けしき"],["測る","はかる"],["計る","はかる"],["校舎","こうしゃ"],["往復","おうふく"],["公演","こうえん"],["週刊","しゅうかん"]],d:[["関係","かんけい"],["測定","そくてい"],["宿舎","しゅくしゃ"],["往来","おうらい"],["出演","しゅつえん"],["新刊","しんかん"]]},
+{name:"テスト10",title:"同じ読み方の漢字(2)",t:[["肥料","ひりょう"],["製糸","せいし"],["自信","じしん"],["牛肉","ぎゅうにく"],["品質","ひんしつ"],["謝罪","しゃざい"],["辞典","じてん"],["競技","きょうぎ"],["協議","きょうぎ"],["暴風","ぼうふう"]],d:[["適切","てきせつ"],["肥やす","こやす"],["製品","せいひん"],["謝礼","しゃれい"],["罪","つみ"],["暴れる","あばれる"]]},
+{name:"テスト11",title:"同じ読み方の漢字(3) ほか",t:[["備える","そなえる"],["防風林","ぼうふうりん"],["鉱石","こうせき"],["功績","こうせき"],["志","こころざし"],["男性","だんせい"],["航海","こうかい"],["記録","きろく"],["飛ぶ","とぶ"],["焼ける","やける"]],d:[["防ぐ","ふせぐ"],["鉱山","こうざん"],["業績","ぎょうせき"],["志願","しがん"],["航空機","こうくうき"],["参考","さんこう"]]},
+{name:"テスト12",title:"モモ(1) ほか",t:[["夢中","むちゅう"],["不思議","ふしぎ"],["短編集","たんぺんしゅう"],["特","とく"],["共感","きょうかん"],["危険","きけん"],["辺り","あたり"],["断言","だんげん"],["境界線","きょうかいせん"],["続行","ぞっこう"]],d:[["夢","ゆめ"],["編む","あむ"],["確かめる","たしかめる"],["険しい","けわしい"],["断る","ことわる"],["境","さかい"]]},
+{name:"テスト13",title:"モモ(2)",t:[["角","かど"],["限る","かぎる"],["事態","じたい"],["逆方向","ぎゃくほうこう"],["裁判","さいばん"],["左右","さゆう"],["現す","あらわす"],["標識","ひょうしき"],["圧力","あつりょく"],["金属","きんぞく"]],d:[["建物","たてもの"],["態度","たいど"],["逆立ち","さかだち"],["判定","はんてい"],["想像","そうぞう"],["水圧","すいあつ"]]},
+{name:"テスト14",title:"新聞を読もう ほか",t:[["応答","おうとう"],["説得","せっとく"],["比べる","くらべる"],["政治","せいじ"],["興味","きょうみ"],["朝刊","ちょうかん"],["示す","しめす"],["主張","しゅちょう"],["個人","こじん"],["支える","ささえる"]],d:[["得る","える"],["対比","たいひ"],["興奮","こうふん"],["指示","しじ"],["張る","はる"],["支局","しきょく"]]},
+{name:"テスト15",title:"たずねびと",t:[["迷う","まよう"],["所在地","しょざいち"],["独り","ひとり"],["弁当箱","べんとうばこ"],["検索","けんさく"],["真面目","まじめ"],["提供","ていきょう"],["寄る","よる"],["余り","あまり"],["仏","ほとけ"]],d:[["在り方","ありかた"],["独立","どくりつ"],["花弁","かべん"],["寄宿","きしゅく"],["余分","よぶん"],["仏像","ぶつぞう"]]}
+];
+
+/* ことばの「意味・類義語・部首(へん/つくり)」データ */
+const WORD_INFO={
+"所属":{imi:"あるグループや団体のメンバーになっていること。「○○に所属する」",rui:"メンバー・一員。反対は「無所属」",bu:"「所」=とびらと斧で“場所”/「属」=つながる・つく"},
+"想像":{imi:"頭の中で思いえがくこと。まだ見ていないことを心に思いうかべる",rui:"イメージ・空想。反対は「現実」",bu:"「想」=心+相“心に思う”/「像」=人のすがた・かたち"},
+"経験":{imi:"自分で実際にやって身につけたこと",rui:"体験・キャリア",bu:"「経」=糸+巠“たて糸→すじみち”/「験」=ためす"},
+"印象":{imi:"見たり聞いたりして心にのこった感じ",rui:"イメージ・感じ",bu:"「印」=しるし・はんこ/「象」=すがた・かたち"},
+"理解":{imi:"意味や気持ちをちゃんと分かること",rui:"納得・のみこむ。反対は「誤解」",bu:"「理」=王(玉)+里“すじ道”/「解」=角+刀+牛“切り分けてとく”"},
+"内容":{imi:"中に入っているもの・中身",rui:"中身。反対は「形式」",bu:"「内」=うち/「容」=宀+谷“うけ入れる”"},
+"技術":{imi:"物を作ったり行ったりする、上手なやり方・うでまえ",rui:"テクニック・わざ・スキル",bu:"「技」=扌(手)+支“手のわざ”/「術」=行+朮“やり方”"},
+"必要":{imi:"どうしても要ること。なくては困ること",rui:"入用・マスト。反対は「不要」",bu:"「必」=かならず/「要」=かなめ・いる"},
+"関連":{imi:"おたがいにつながりがあること",rui:"関係・つながり",bu:"「関」=門+丱“せき・かかわり”/「連」=しんにょう+車“つらなる”"},
+"原因":{imi:"あることが起こったもとの理由",rui:"わけ・もと。反対は「結果」",bu:"「原」=がけ+泉“みなもと”/「因」=もとになるもの"},
+"表現":{imi:"考えや気持ちを、言葉や絵などで表すこと",rui:"言いあらわす・表す",bu:"「表」=おもて・あらわす/「現」=王(玉)+見“あらわれる”"},
+"構成":{imi:"いくつかの部分を組み立てて作ること。組み立て",rui:"組み立て・構造",bu:"「構」=木+冓“木を組む”/「成」=なしとげる"},
+"質問":{imi:"分からないことを聞いてたずねること",rui:"問い。反対は「回答・返事」",bu:"「質」=中身・なかみ/「問」=門+口“たずねる”"},
+"報告":{imi:"やったことや調べたことを知らせること",rui:"連絡・知らせ・レポート",bu:"「報」=むくいる・しらせる/「告」=つげる"},
+"意識":{imi:"気がついて分かっている状態。気を配ること",rui:"自覚・気持ち。反対は「無意識」",bu:"「意」=心+音“こころ”/「識」=言+音+戈“見分けて知る”"},
+"確認":{imi:"まちがいないか、たしかめること",rui:"たしかめ・チェック",bu:"「確」=石+隺“石のようにたしか”/「認」=言+忍“みとめる”"},
+"資料":{imi:"調べたり考えたりするもとになる材料",rui:"データ・材料・文献",bu:"「資」=貝(お金)+次“もとで”/「料」=米+斗“はかる・材料”"},
+"調査":{imi:"くわしく調べること",rui:"リサーチ・しらべ",bu:"「調」=言+周“しらべる・ととのう”/「査」=木+且“しらべる”"},
+"解決":{imi:"問題をうまくかたづけること",rui:"かたづける・クリア",bu:"「解」=とく・ほどく/「決」=氵+夬“きめる”"},
+"性別":{imi:"男性か女性かのちがい",rui:"男女のべつ",bu:"「性」=忄(心)+生“うまれつき”/「別」=わける"},
+"景色":{imi:"目の前に広がるながめ",rui:"風景・ながめ・光景",bu:"「景」=日+京“ひかり・ながめ”/「色」=いろ"},
+"関係":{imi:"物事や人どうしのつながり",rui:"つながり・かかわり・間がら",bu:"「関」=かかわり/「係」=人+系“つなぐ・かかり”"},
+"準備":{imi:"前もって用意しておくこと",rui:"用意・支度・したく",bu:"「準」=みずもり→きじゅん/「備」=人+用“そなえる”"},
+"国際":{imi:"いろいろな国に関係があること。世界の国どうし",rui:"インターナショナル",bu:"「国」=くに/「際」=阝(丘)+祭“さかい目・まじわる”"},
+"会議":{imi:"集まって話し合うこと",rui:"ミーティング・打ち合わせ",bu:"「会」=あう・あつまる/「議」=言+義“話し合う”"},
+"説明":{imi:"よく分かるように話して教えること",rui:"解説・レクチャー",bu:"「説」=言+兌“ときあかす”/「明」=日+月“あかるい・あきらか”"},
+"歴史":{imi:"むかしから今までに起きたことの流れ",rui:"いきさつ・由来",bu:"「歴」=厂+秝+止“すぎてきた道のり”/「史」=記録する役人の手"},
+"日常":{imi:"いつもの、ふだんの生活",rui:"ふだん・平生。反対は「非日常」",bu:"「日」=ひ/「常」=つね・いつも"},
+"標識":{imi:"目じるしのために立てるしるし・看板",rui:"目じるし・サイン・マーク",bu:"「標」=木+票“目じるし”/「識」=見分けて知るしるし"},
+"態度":{imi:"気持ちが表れた、ふるまいやようす",rui:"そぶり・姿勢・ようす",bu:"「態」=能+心“心のありさま”/「度」=ほどあい・たび"},
+"建物":{imi:"家やビルなど、建てられたもの",rui:"建築物・ビルディング",bu:"「建」=廴+聿“たてる”/「物」=牛+勿“もの”"},
+"判定":{imi:"よいか悪いか、どちらかをはっきり決めること",rui:"ジャッジ・判断・決定",bu:"「判」=半+刂(刀)“半分にわけて決める”/「定」=宀+疋“さだめる”"},
+"志願":{imi:"自分から進んでやりたいと願い出ること",rui:"志望・希望・エントリー",bu:"「志」=士+心“こころざし”/「願」=原+頁“ねがう”"},
+"応答":{imi:"よびかけに対してこたえること",rui:"返事・応対・レスポンス",bu:"「応」=广+心“こたえる”/「答」=竹+合“こたえる”"},
+"興味":{imi:"おもしろいと思って心がひかれること",rui:"関心・好奇心。反対は「無関心」",bu:"「興」=みんなで持ち上げる→おこる/「味」=口+未“あじ”"},
+"主張":{imi:"自分の考えを強く言いはること",rui:"意見・言いぶん・アピール",bu:"「主」=ぬし・中心/「張」=弓+長“はる・のばす”"},
+"個人":{imi:"団体ではない、ひとりひとりの人",rui:"ひとり。反対は「団体・集団」",bu:"「個」=人+固“ひとつ・こべつ”/「人」=ひと"},
+"提供":{imi:"役立ててもらうために差し出すこと",rui:"さしだす・サービス・贈る",bu:"「提」=扌(手)+是“手にさげて出す”/「供」=人+共“そなえる・ともに”"},
+"独立":{imi:"人にたよらず自分の力で立つこと",rui:"自立。反対は「依存」",bu:"「独」=犭+蜀“ひとり”/「立」=たつ"},
+"検索":{imi:"必要なものを調べてさがし出すこと",rui:"サーチ・調べる",bu:"「検」=木+僉“しらべる”/「索」=なわ→さがし求める"}
+};
+function wordInfo(w){
+ if(WORD_INFO[w])return WORD_INFO[w];
+ const e=BY_K[w]||(w&&w.length===1?BY_K[w]:null);
+ if(e)return{imi:(e.w&&e.r?e.w+"("+e.r+")の漢字":""),rui:(e.rel&&e.rel.length?e.rel.join(" / "):""),bu:e.nari||""};
+ return null;}
+const ALL=[...UNITS.flatMap((u,i)=>u.list.map(e=>mk(e,i))),...REVIEW4.map(e=>mk(e,-1))];
+const BY_K=Object.fromEntries(ALL.map(e=>[e.k,e]));
+
+const MIN=60000,DAY=86400000;
+const INTERVALS=[10*MIN,1*DAY,3*DAY,7*DAY,14*DAY,30*DAY];
+
+/* ---------- ピクセル素材(オリジナル) ---------- */
+const PAL={G:"#5BA84A",g:"#4C9140",D:"#8B5A2B",d:"#74471F",S:"#9A9A9A",s:"#6F6F6F",W:"#6B4423",P:"#C89A5B",R:"#B5402F",L:"#3E7C33",l:"#2F6128",Y:"#F2C14E",C:"#57E0E6",K:"#2B2118",B:"#9AD7F5",F:"#E25C9A",X:"#E8E4D8"};
+const SPRITES={
+sapling:[".F.","LLL",".W."],
+tree:["..LLL..",".LlLLL.","LLLLlLL",".LLLLL.","...W...","...W..."],
+hut:[".RRRR.","RRRRRR","PPPPPP","PBPPBP","PPPKPP"],
+house:["..RRRRR..",".RRRRRRR.","RRRRRRRRR","XXXXXXXXX","XBBXKXBBX","XBBXKXBBX","XXXXKXXXX"],
+mill:["Y..W..Y",".Y.W.Y.","..WWW..",".YWWWY.","..SSS..",".SsSsS.",".SSBSS.",".SSSSS."],
+tower:["..R..","..W..",".SSS.",".SBS.",".SSS.",".SBS.",".SSS.","SSsSS"],
+castle:["Y.K.Y.K.Y","KKKKKKKKK","KSBSSSBSK","KSSSSSSSK","KSBSKSBSK","KSSSKSSSK","KKKKKKKKK"],
+monument:["...C...","..YYY..",".YYCYY.","Y.YYY.Y","..SYS..",".SSSSS."],
+golem:["SSSSSS","SKSsKS","SSSSSS","sSKKSs",".SSSS.",".S..S."],
+pick:["...YY","..YY.",".KK..","KK..."]};
+const ORE_COLORS={dirt:"#8B5A2B",stone:"#9A9A9A",iron:"#D8C8B8",gold:"#F2C14E",diamond:"#57E0E6"};
+const ORE_NAME={dirt:"土",stone:"石",iron:"鉄",gold:"金",diamond:"ダイヤ"};
+const MILESTONES=[{at:8,key:"tree",name:"木"},{at:20,key:"hut",name:"小屋"},{at:40,key:"house",name:"家"},
+{at:70,key:"mill",name:"風車"},{at:110,key:"tower",name:"見はりの塔"},{at:170,key:"castle",name:"城"},
+{at:250,key:"monument",name:"黄金モニュメント"}];
+
+function sprite(map,cell){cell=cell||7;const cols=map[0].length;
+let h='<div style="display:grid;grid-template-columns:repeat('+cols+','+cell+'px);line-height:0">';
+for(const row of map)for(const ch of row)h+='<div style="width:'+cell+'px;height:'+cell+'px;background:'+(PAL[ch]||"transparent")+'"></div>';
+return h+'</div>';}
+
+/* ---------- 効果音(WebAudio・外部ファイル不要) ---------- */
+let AC=null;
+function ac(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}if(AC&&AC.state==="suspended")AC.resume();return AC;}
+function tone(f,t0,dur,type,vol){const c=ac();if(!c||!S.sound)return;const o=c.createOscillator(),g=c.createGain();
+o.type=type||"square";o.frequency.setValueAtTime(f,c.currentTime+t0);
+g.gain.setValueAtTime(0.0001,c.currentTime+t0);g.gain.exponentialRampToValueAtTime(vol||0.12,c.currentTime+t0+0.01);
+g.gain.exponentialRampToValueAtTime(0.0001,c.currentTime+t0+dur);
+o.connect(g);g.connect(c.destination);o.start(c.currentTime+t0);o.stop(c.currentTime+t0+dur+0.05);}
+const SFX={
+ tap:()=>tone(660,0,0.06,"square",0.06),
+ good:()=>{tone(523,0,0.1);tone(784,0.09,0.14);},
+ great:()=>{tone(523,0,0.08);tone(659,0.07,0.08);tone(784,0.14,0.08);tone(1047,0.21,0.2);},
+ bad:()=>{tone(180,0,0.22,"sawtooth",0.1);tone(140,0.1,0.25,"sawtooth",0.1);},
+ block:()=>{tone(220,0,0.05,"triangle",0.15);tone(440,0.05,0.07,"triangle",0.15);},
+ build:()=>{[392,494,587,784].forEach((f,i)=>tone(f,i*0.12,0.18,"square",0.1));},
+ hit:()=>{tone(110,0,0.15,"sawtooth",0.18);},
+ fanfare:()=>{[523,659,784,1047,784,1047].forEach((f,i)=>tone(f,i*0.13,0.16,"square",0.1));}
+};
+
+/* ---------- 保存(claude.ai → window.storage / iPad単独 → localStorage) ---------- */
+const SAVE_KEY="kanji-craft-v2";let MEM=null;
+async function loadSave(){
+ try{if(window.storage){const r=await window.storage.get(SAVE_KEY);return r?JSON.parse(r.value):null;}}catch(e){}
+ try{const v=localStorage.getItem(SAVE_KEY);return v?JSON.parse(v):null;}catch(e){}
+ return MEM;}
+let saveTimer=null;
+function persist(){clearTimeout(saveTimer);saveTimer=setTimeout(async()=>{const v=JSON.stringify(S);
+ try{if(window.storage){await window.storage.set(SAVE_KEY,v);return;}}catch(e){}
+ try{localStorage.setItem(SAVE_KEY,v);return;}catch(e){}
+ MEM=JSON.parse(v);},300);}
+
+/* ---------- 状態 ---------- */
+let S=null;     // 永続データ
+let V={screen:"home"}; // 画面状態
+const FRESH={recs:{},blocks:{dirt:0,stone:0,iron:0,gold:0,diamond:0},total:0,bosses:[],sound:true,
+ week:null /* {items:[{k,w,r,custom}],testDate,doneDays:{}} */};
+const now=()=>Date.now();
+const shuffle=a=>{const b=[...a];for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]];}return b;};
+const pickN=(a,n)=>shuffle(a).slice(0,n);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const oreFor=s=>s>=8?"diamond":s>=6?"gold":s>=4?"iron":s>=2?"stone":"dirt";
+const lvOf=k=>(S.recs[k]&&S.recs[k].lv)||0;
+const todayStr=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
+
+function applyAnswer(entry,ok,streak){
+ const prev=S.recs[entry.k]||{lv:0,due:0};
+ if(ok){const lv=Math.min(prev.lv+1,6);
+  S.recs[entry.k]={lv,due:now()+INTERVALS[Math.min(lv-1,INTERVALS.length-1)]};
+  const ore=oreFor(streak);S.blocks[ore]=(S.blocks[ore]||0)+1;S.total++;persist();return ore;}
+ S.recs[entry.k]={lv:0,due:now()+10*MIN};persist();return null;}
+
+function makeQ(entry,forceType){
+ const lv=lvOf(entry.k);
+ /* 書ける重視:lv0=読み → lv1=書き(えらぶ) → lv2以上=手書き */
+ const type=forceType||(lv>=2?"tegaki":lv>=1?"write":"read");
+ if(entry.whole){ /* かんぺきくん:ことば丸ごと(送りがなふくむ) */
+  const others=(S.week?S.week.items:[]).filter(i=>i.w!==entry.w);
+  if(type==="read"){
+   const poolR=[...new Set(others.map(i=>i.r))].filter(r=>r!==entry.r);
+   const opts=shuffle([entry.r,...pickN(poolR.length>=3?poolR:ALL.map(e=>e.r).filter(r=>r!==entry.r),3)]);
+   return{entry,type,prompt:entry.w,answer:entry.r,opts};}
+  if(type==="write"){
+   const poolW=[...new Set(others.map(i=>i.w))];
+   const opts=shuffle([entry.w,...pickN(poolW.length>=3?poolW:ALL.map(e=>e.w).filter(w=>w!==entry.w),3)]);
+   return{entry,type,prompt:entry.r,sub:null,answer:entry.w,opts,whole:true};}
+  return{entry,type:"tegaki",prompt:entry.r,sub:null,answer:entry.w,whole:true};}
+ if(type==="read"){
+  const opts=shuffle([entry.r,...pickN(ALL.filter(e=>e.k!==entry.k),3).map(e=>e.r)]);
+  return{entry,type,prompt:entry.w,answer:entry.r,opts};}
+ if(type==="write"){
+  const pool=[...new Set(ALL.filter(e=>e.k!==entry.k).map(e=>e.k))];
+  const opts=shuffle([entry.k,...pickN(pool,3)]);
+  return{entry,type,prompt:entry.w.replace(entry.k,"□"),sub:entry.r,answer:entry.k,opts};}
+ return{entry,type:"tegaki",prompt:entry.w.replace(entry.k,"□"),sub:entry.r,answer:entry.k};}
+
+function buildSession(){
+ const t=now();
+ const due=ALL.filter(e=>{const r=S.recs[e.k];return r&&r.lv<6&&r.due<=t;});
+ const fresh=ALL.filter(e=>!S.recs[e.k]&&e.unit>=0);
+ const fresh4=ALL.filter(e=>!S.recs[e.k]&&e.unit<0);
+ let list=[...pickN(due,5)];
+ for(const e of fresh){if(list.length>=8)break;list.push(e);}
+ list.push(...pickN(fresh4.length?fresh4:ALL.filter(e=>e.unit<0),2));
+ while(list.length<10){const e=pickN(ALL,1)[0];if(!list.includes(e))list.push(e);}
+ return shuffle(list.slice(0,10)).map(e=>makeQ(e));}
+
+/* ============================================================ 画面 */
+const app=document.getElementById("app");
+function go(screen,extra){V={screen,...(extra||{})};render();window.scrollTo(0,0);}
+
+function header(title,backTo,quit){
+ let btn="";
+ if(quit) btn='<button class="bb" style="padding:8px 14px;background:#E07A6B;font-size:14px" onclick="quitToHome()">✕ やめる</button>';
+ else if(backTo) btn='<button class="bb" style="padding:8px 16px;background:#C89A5B" onclick="go(\''+backTo+'\')">もどる</button>';
+ return '<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0 10px;gap:8px">'+
+ '<div class="pix" style="font-size:18px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+title+'</div>'+
+ btn+'</div>';}
+window.quitToHome=()=>{
+ if(confirm("ホームに もどりますか?(ここまでの記録は のこるよ)")){SFX.tap();go("home");}};
+
+function oreBar(){
+ return '<div style="display:flex;gap:7px;flex-wrap:wrap">'+Object.keys(ORE_COLORS).map(k=>
+ '<div style="display:flex;align-items:center;gap:4px;background:rgba(43,33,24,.78);border-radius:6px;padding:3px 8px;color:#fff;font-size:13px;font-weight:700">'+
+ '<span style="width:13px;height:13px;background:'+ORE_COLORS[k]+';border:2px solid #111;border-radius:2px"></span>'+ORE_NAME[k]+' '+(S.blocks[k]||0)+'</div>').join("")+'</div>';}
+
+function worldView(){
+ const unlocked=MILESTONES.filter(m=>S.total>=m.at);
+ const next=MILESTONES.find(m=>S.total<m.at);
+ return '<div style="position:relative;border-radius:12px;overflow:hidden;border:4px solid #2B2118;background:linear-gradient(#8ED0F0,#BFE8FF);margin-top:10px">'+
+ '<div style="position:absolute;top:12px;right:14px">'+sprite(["YY","YY"],10)+'</div>'+
+ '<div style="display:flex;align-items:flex-end;gap:14px;min-height:150px;padding:42px 14px 0;flex-wrap:wrap;'+(unlocked.length?'':'justify-content:center')+'">'+
+ (unlocked.length?unlocked.map(m=>'<div class="pop" title="'+m.name+'">'+sprite(SPRITES[m.key],7)+'</div>').join(""):'<div class="rise" style="padding-bottom:8px">'+sprite(SPRITES.sapling,10)+'</div>')+'</div>'+
+ '<div style="height:14px;background:repeating-linear-gradient(90deg,'+PAL.G+' 0 14px,'+PAL.g+' 14px 28px)"></div>'+
+ '<div style="height:26px;background:repeating-linear-gradient(90deg,'+PAL.D+' 0 14px,'+PAL.d+' 14px 28px)"></div>'+
+ '<div style="position:absolute;left:10px;top:8px"><div class="pix" style="font-size:14px">そうブロック '+S.total+'</div>'+
+ '<div style="font-size:11px;color:#1d4f6b;font-weight:700;margin-top:2px">'+
+ (next?('つぎの「'+next.name+'」まで あと'+(next.at-S.total)+'こ'):'ワールド完成!すごい!')+'</div></div></div>';}
+
+/* ---------- ホーム ---------- */
+function renderHome(){
+ const learned=Object.values(S.recs).filter(r=>r.lv>=1).length;
+ const dueCount=ALL.filter(e=>{const r=S.recs[e.k];return r&&r.lv<6&&r.due<=now();}).length;
+ const unitDone=ui=>UNITS[ui].list.every(e=>lvOf(e[0])>=1);
+ const bossUnit=UNITS.findIndex((u,i)=>unitDone(i)&&!S.bosses.includes(i));
+ let weekHtml="";
+ if(S.week){
+  const days=Math.max(0,Math.ceil((S.week.testDate-now())/DAY));
+  const okCnt=S.week.items.filter(it=>lvOf(it.k)>=3).length;
+  const doneToday=!!S.week.doneDays[todayStr()];
+  const totalDays=S.week.days?S.week.days.length:1;
+  const cur=Math.min(S.week.dayCursor||0, totalDays-1);
+  const todayWords=(S.week.days&&S.week.days[cur])||S.week.items;
+  const allDone=okCnt>=S.week.items.length;
+  weekHtml='<div class="card" style="margin-top:14px;background:#FFF3D6">'+
+   '<div style="display:flex;justify-content:space-between;align-items:center">'+
+   '<div style="font-weight:900;font-size:15px">📝 かんぺきくん対さく'+(S.week.testName?'('+S.week.testName+')':'')+'</div>'+
+   '<span class="tag" style="background:'+(days<=2?'#E07A6B':'#F2C14E')+'">テストまで あと'+days+'日</span></div>'+
+   '<div style="font-size:13px;font-weight:700;margin-top:6px">'+(allDone?'🎉 全部バッチリ!もぎテストで仕上げよう':'📅 '+(cur+1)+'日目/'+totalDays+'日 ・ 今日の3語:<b>'+todayWords.map(t=>esc(t.w)).join(" ")+'</b>')+'</div>'+
+   '<div style="font-size:12px;font-weight:700;margin-top:4px;color:#6F6F6F">バッチリ '+okCnt+'/'+S.week.items.length+'語  '+(doneToday?'✅ 今日やったね!':'⬜ 今日まだ')+'</div>'+
+   '<div style="height:10px;background:rgba(43,33,24,.2);border-radius:6px;margin-top:6px"><div style="height:100%;width:'+Math.round(okCnt/Math.max(1,S.week.items.length)*100)+'%;background:#5BA84A;border-radius:6px;transition:width .3s"></div></div>'+
+   '<div style="display:flex;gap:8px;margin-top:10px">'+
+   '<button class="bb" style="flex:2;padding:12px;background:'+(doneToday?'#9A9A9A':'#5BA84A')+';color:#fff;font-size:15px" onclick="startWeekDrill()">'+(cur>0?'前日の復習+':'')+'今日の3語'+(doneToday?'(もう一回)':'')+'</button>'+
+   '<button class="bb" style="flex:1;padding:12px;background:#B5402F;color:#fff" onclick="startMock()">もぎ</button>'+
+   '<button class="bb" style="padding:12px;background:#C89A5B" onclick="go(\'weekSetup\')">⚙</button></div></div>';
+ } else {
+  weekHtml='<button class="bb" style="width:100%;margin-top:14px;padding:13px;background:#FFF3D6;font-size:15px" onclick="go(\'weekSetup\')">📝 かんぺきくん対さくを はじめる(1日3語ずつ)</button>';
+ }
+ app.innerHTML=
+ '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:4px">'+
+ '<div style="display:flex;align-items:center;gap:10px">'+sprite(SPRITES.pick,6)+'<div class="pix" style="font-size:23px">漢字さいくつクラフト</div></div>'+
+ '<button class="bb" style="padding:8px 12px;background:'+(S.sound?'#F2C14E':'#9A9A9A')+'" onclick="S.sound=!S.sound;persist();render();SFX.tap()">'+(S.sound?'🔊':'🔇')+'</button></div>'+
+ '<div style="font-size:11px;color:#1d4f6b;font-weight:700;margin:4px 0 8px">小5(光村図書の学習順が目安)+小4ふりかえり/おぼえた漢字 '+learned+'/'+ALL.length+'</div>'+
+ oreBar()+worldView()+weekHtml+
+ '<button class="bb pix" style="width:100%;margin-top:14px;padding:16px 12px;background:#5BA84A;font-size:20px" onclick="startQuiz()">⛏ さいくつに出発(10もん)'+
+ (dueCount>0?'<div style="font-size:12px;margin-top:4px;font-weight:700">ふくしゅうの漢字が '+dueCount+'こ まっているよ</div>':'')+'</button>'+
+ '<button class="bb pix" '+(bossUnit>=0?'onclick="startBoss('+bossUnit+')"':'disabled')+' style="width:100%;margin-top:12px;padding:14px;background:'+(bossUnit>=0?'#B5402F':'#8a8a8a')+';font-size:16px;opacity:'+(bossUnit>=0?1:.7)+'">👊 ボスせん '+(bossUnit>=0?'「'+UNITS[bossUnit].name+'」の岩ゴーレム!':'(単元の漢字を全部おぼえると出現)')+'</button>'+
+ '<div style="display:flex;gap:10px;margin-top:12px">'+
+ '<button class="bb" style="flex:1;padding:12px;background:#C89A5B;font-size:15px" onclick="go(\'zukan\')">📖 漢字ずかん</button>'+
+ '<button class="bb" style="flex:1;padding:12px;background:#9AD7F5;font-size:15px" onclick="go(\'tegakiFree\')">✍ 手書きれんしゅう</button></div>'+
+ '<div style="font-size:11px;color:#1d4f6b;margin-top:14px;line-height:1.6">まちがえた漢字は 10分後→1日後→3日後…と自動で出てくるよ。新しい漢字は「おぼえカード」(成り立ち・読み方・なかまのことば)で先に学んでからクイズ!</div>';}
+
+/* ---------- おぼえカード ---------- */
+function learnCardHtml(e,btnLabel,btnFn){
+ const whole=e.whole||(e.w&&e.w.length>1&&WORD_INFO[e.w]);
+ const display=whole?e.w:e.k;            /* 大きく見せる字 */
+ const info=wordInfo(e.w)||wordInfo(e.k);
+ const bigFs=whole?(display.length>3?40:display.length>1?56:84):84;
+ return '<div class="card pop" style="text-align:left">'+
+ '<div style="display:flex;justify-content:space-between"><span class="tag">'+(e.unit<0?'4年ふりかえり':'あたらしいことば')+'</span>'+
+ '<span style="font-size:13px;font-weight:700;color:#6F6F6F">'+esc(e.w)+'('+esc(e.r)+')</span></div>'+
+ '<div style="text-align:center;margin:4px 0"><div style="display:inline-block;font-size:'+bigFs+'px;font-weight:400;font-family:\'Hiragino Mincho ProN\',serif;line-height:1.1'+([...display].length>1?';writing-mode:vertical-rl':'')+'">'+esc(display)+'</div></div>'+
+ '<div style="font-size:14px;line-height:1.85;background:#FFF8E8;border-radius:10px;padding:10px 12px">'+
+ (e.yomi?'<div>🔤 <b>読み方</b>:'+esc(e.yomi)+'</div>':'')+
+ (info&&info.imi?'<div>💡 <b>どういう意味?</b> '+esc(info.imi)+'</div>':'')+
+ (info&&info.rui?'<div>🤝 <b>にた言葉・反対</b>:'+esc(info.rui)+'</div>':'')+
+ (info&&info.bu?'<div>🧱 <b>へん と つくり</b>:'+esc(info.bu)+'</div>':'')+
+ (!info&&e.rel&&e.rel.length?'<div>🤝 <b>なかまのことば</b>:'+e.rel.map(esc).join(" / ")+'</div>':'')+'</div>'+
+ '<div style="margin-top:12px">'+tegakiHtml(display,true)+'</div>'+
+ '<div style="text-align:center;font-size:12px;font-weight:700;color:#B5402F;margin-top:6px">✍ うすい字を 2回なぞって書くと すすめるよ!</div>'+
+ '<button id="needWrite" disabled data-label="'+btnLabel+'" class="bb" style="width:100%;margin-top:8px;padding:13px;background:#5BA84A;color:#fff;font-size:17px;opacity:.5" onclick="'+btnFn+'">まず 2回 書いてみよう</button></div>';}
+
+/* ---------- 手書きキャンバス(1字ごとにマス) ---------- */
+let drawing=false,lastPt=null;
+function tegakiHtml(text,withGuide){
+ const chars=[...text];
+ const single=chars.length===1;
+ const px=single?240:130;
+ const fs=single?200:104;
+ let cells='<div class="tegakiRow">';
+ chars.forEach((ch,i)=>{
+  cells+='<div class="cell'+(single?' big':'')+'" data-ci="'+i+'">'+
+   '<div class="gridlines"></div>'+
+   '<div class="guide" id="guide'+i+'" style="font-size:'+fs+'px;'+(withGuide?'':'display:none')+'">'+esc(ch)+'</div>'+
+   '<canvas class="tcv" data-ci="'+i+'" width="'+px+'" height="'+px+'"></canvas></div>';
+ });
+ cells+='</div>';
+ return cells+
+ '<div style="display:flex;gap:8px;justify-content:center;margin-top:8px">'+
+ '<button class="bb" style="padding:8px 14px;background:#E8E4D8;font-size:13px" onclick="clearCanvas()">ぜんぶけす</button>'+
+ '<button class="bb" style="padding:8px 14px;background:#E8E4D8;font-size:13px" onclick="toggleGuide()">うすい字を出す/けす</button></div>';}
+function bindCanvas(){
+ V.strokes=0;
+ const cvs=document.querySelectorAll(".tcv");if(!cvs.length)return;
+ cvs.forEach(cv=>{
+  const ctx=cv.getContext("2d");ctx.lineWidth=cv.width>180?9:7;ctx.lineCap="round";ctx.lineJoin="round";ctx.strokeStyle="#2B2118";
+  const pos=ev=>{const r=cv.getBoundingClientRect();return{x:(ev.clientX-r.left)*(cv.width/r.width),y:(ev.clientY-r.top)*(cv.height/r.height)};};
+  cv.onpointerdown=ev=>{ev.preventDefault();ac();drawing=true;lastPt=pos(ev);cv.setPointerCapture(ev.pointerId);};
+  cv.onpointermove=ev=>{if(!drawing)return;ev.preventDefault();const p=pos(ev);
+   ctx.beginPath();ctx.moveTo(lastPt.x,lastPt.y);ctx.lineTo(p.x,p.y);ctx.stroke();lastPt=p;};
+  cv.onpointerup=cv.onpointercancel=()=>{
+   if(drawing){V.strokes=(V.strokes||0)+1;
+    const b=document.getElementById("needWrite");
+    if(b&&V.strokes>=2){b.disabled=false;b.style.opacity=1;b.innerHTML=b.dataset.label;}}
+   drawing=false;};
+ });}
+window.clearCanvas=()=>{document.querySelectorAll(".tcv").forEach(cv=>cv.getContext("2d").clearRect(0,0,cv.width,cv.height));SFX.tap();};
+window.toggleGuide=()=>{const gs=document.querySelectorAll(".guide");if(!gs.length)return;
+ const show=gs[0].style.display==="none";gs.forEach(g=>g.style.display=show?"flex":"none");SFX.tap();};
+
+/* ---------- さいくつクイズ ---------- */
+window.startQuiz=()=>{ac();SFX.tap();V={screen:"quiz",qs:buildSession(),i:0,streak:0,correct:0,gained:[],picked:null,baseTotal:S.total,showCard:false};stepQuizCard();};
+function stepQuizCard(){const q=V.qs[V.i];V.showCard=!S.recs[q.entry.k]&&q.entry.unit>=0;render();}
+function questionCard(q){
+ const label=q.type==="read"?"この ことばの 読みは?":(q.whole?"この 読み方の ことばは どれ?":"□に 入る漢字は?");
+ const fs=q.prompt.length>4?32:44;
+ return '<div class="card rise" style="text-align:center;padding:22px 14px">'+
+ '<div style="font-size:13px;font-weight:700;color:#6F6F6F">'+label+
+ (q.entry.unit<0?' <span class="tag">4年ふりかえり</span>':'')+'</div>'+
+ '<div style="font-size:'+fs+'px;font-weight:900;margin:10px 0 2px;letter-spacing:4px">'+esc(q.prompt)+'</div>'+
+ (q.sub?'<div style="font-size:18px;font-weight:700;color:#6F6F6F">(よみ:'+esc(q.sub)+')</div>':'')+'</div>';}
+function choiceGrid(q){
+ return '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px">'+
+ q.opts.map(o=>{let cls="bb opt"+(q.type==="write"&&!q.whole?" kj":"");
+  if(V.picked){if(o===q.answer)cls+=" good";else if(o===V.picked)cls+=" bad";}
+  return '<button class="'+cls+'" style="'+(q.whole?'font-size:24px':'')+'" '+(V.picked?'disabled':'onclick="pickOpt(\''+esc(o)+'\')"')+'>'+esc(o)+'</button>';}).join("")+'</div>';}
+window.pickOpt=o=>{
+ const q=V.qs[V.i];if(V.picked)return;
+ const ok=o===q.answer;const ns=ok?V.streak+1:0;
+ const ore=applyAnswer(q.entry,ok,ns);
+ if(ok){ns>=4?SFX.great():SFX.good();setTimeout(SFX.block,250);}else SFX.bad();
+ V.picked=o;V.streak=ns;if(ok){V.correct++;if(ore)V.gained.push(ore);}render();};
+window.quizReveal=()=>{SFX.tap();V.reveal=true;render();};
+window.quizSelf=ok=>{
+ const q=V.qs[V.i];if(V.picked)return;
+ const ns=ok?V.streak+1:0;
+ /* 手書きで書けたら ボーナスでレアブロック寄りに! */
+ const ore=applyAnswer(q.entry,ok,ok?ns+3:0);
+ if(ok){SFX.great();setTimeout(SFX.block,250);}else SFX.bad();
+ V.picked=ok?"○":"✕";V.streak=ns;V.lastOre=ore;
+ if(ok){V.correct++;if(ore)V.gained.push(ore);}render();};
+window.nextQ=()=>{SFX.tap();if(V.i+1>=V.qs.length){go("result",{correct:V.correct,total:V.qs.length,gained:V.gained,baseTotal:V.baseTotal});}
+ else{V.i++;V.picked=null;V.reveal=false;stepQuizCard();}};
+function renderQuiz(){
+ const q=V.qs[V.i];
+ if(V.showCard){app.innerHTML=header("⛏ おぼえてから ほろう!",null,true)+
+  learnCardHtml(q.entry,"おぼえた!クイズへ ▶","V.showCard=false;SFX.tap();render()");bindCanvas();return;}
+ const head='<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 10px;gap:8px">'+
+ '<div class="pix" style="font-size:16px">⛏ '+(V.i+1)+'/'+V.qs.length+'もん</div>'+
+ '<div class="pix" style="font-size:14px">れんぞく '+V.streak+(V.streak>=4?' 🔥':'')+'</div>'+
+ '<button class="bb" style="padding:7px 12px;background:#E07A6B;font-size:13px" onclick="quitToHome()">✕</button></div>'+
+ '<div style="height:10px;background:rgba(43,33,24,.3);border-radius:6px;margin-bottom:12px"><div style="height:100%;width:'+(V.i/V.qs.length*100)+'%;background:#F2C14E;border-radius:6px"></div></div>';
+ if(q.type==="tegaki"){
+  const fb=V.picked?(V.picked==="○"
+   ?'✍ 書けた!手書きボーナス! <span style="color:'+ORE_COLORS[V.lastOre||"iron"]+'">■</span> '+ORE_NAME[V.lastOre||"iron"]+'ブロック ゲット!'
+   :'だいじょうぶ、なぞって練習しよう。10分後にまた出るよ!'):"";
+  app.innerHTML=head+
+  '<div class="card rise" style="text-align:center;padding:18px 12px">'+
+  '<div style="font-size:13px;font-weight:700;color:#6F6F6F">✍ □の漢字を 書いてみよう(書けたらレアブロック!)</div>'+
+  '<div style="font-size:38px;font-weight:900;margin:8px 0 2px;letter-spacing:3px">'+esc(q.prompt)+'</div>'+
+  '<div style="font-size:17px;font-weight:700;color:#6F6F6F">(よみ:'+esc(q.sub)+')</div>'+
+  '<div style="margin-top:10px">'+tegakiHtml(q.answer,false)+'</div>'+
+  (!V.reveal&&!V.picked?'<button class="bb" style="width:100%;margin-top:12px;padding:12px;background:#F2C14E;font-size:16px" onclick="quizReveal()">答えを見る</button>':'')+
+  (V.reveal&&!V.picked?'<div class="pop" style="margin-top:10px"><div style="display:inline-block;font-size:'+([...q.answer].length>2?40:60)+'px;font-family:\'Hiragino Mincho ProN\',serif;line-height:1.1'+([...q.answer].length>1?';writing-mode:vertical-rl':'')+'">'+esc(q.answer)+'</div>'+
+   '<div style="font-weight:700;font-size:14px;margin-top:6px">自分の字とくらべてみよう!</div>'+
+   '<div style="display:flex;gap:8px;margin-top:8px">'+
+   '<button class="bb" style="flex:1;padding:12px;background:#7CCB6B;font-size:16px" onclick="quizSelf(true)">○ 書けた!</button>'+
+   '<button class="bb" style="flex:1;padding:12px;background:#E07A6B;font-size:16px" onclick="quizSelf(false)">✕ まだ</button></div></div>':'')+
+  '</div>'+
+  (V.picked?'<div class="pop" style="margin-top:14px;text-align:center">'+
+   '<div style="background:rgba(43,33,24,.85);color:#fff;border-radius:10px;padding:10px 12px;font-weight:700;font-size:15px">'+fb+'</div>'+
+   '<button class="bb" style="margin-top:12px;padding:12px 40px;background:#5BA84A;color:#fff;font-size:17px" onclick="nextQ()">'+(V.i+1>=V.qs.length?'けっかを見る':'つぎへ ▶')+'</button></div>':'');
+  bindCanvas();return;}
+ const fb=V.picked?(V.picked===q.answer
+  ?'せいかい! <span style="color:'+ORE_COLORS[oreFor(V.streak)]+'">■</span> '+ORE_NAME[oreFor(V.streak)]+'ブロック ゲット!'
+  :'ざんねん… 正解は「'+esc(q.answer)+'」/'+esc(q.entry.w)+'('+esc(q.entry.r)+')。10分後にまた出るよ!'):"";
+ app.innerHTML=head+questionCard(q)+choiceGrid(q)+
+ (V.picked?'<div class="pop" style="margin-top:14px;text-align:center">'+
+  '<div style="background:rgba(43,33,24,.85);color:#fff;border-radius:10px;padding:10px 12px;font-weight:700;font-size:15px">'+fb+'</div>'+
+  '<button class="bb" style="margin-top:12px;padding:12px 40px;background:#5BA84A;color:#fff;font-size:17px" onclick="nextQ()">'+(V.i+1>=V.qs.length?'けっかを見る':'つぎへ ▶')+'</button></div>':'');}
+
+function renderResult(){
+ const counts=V.gained.reduce((m,o)=>(m[o]=(m[o]||0)+1,m),{});
+ const builds=MILESTONES.filter(m=>m.at>V.baseTotal&&m.at<=S.total);
+ if(builds.length)setTimeout(SFX.build,300);
+ app.innerHTML='<div style="text-align:center;padding-top:20px">'+
+ '<div class="pix" style="font-size:25px">さいくつ かんりょう!</div>'+
+ '<div class="card pop" style="margin-top:14px"><div style="font-size:22px;font-weight:900">'+V.correct+'/'+V.total+'もん せいかい</div>'+
+ '<div style="display:flex;justify-content:center;gap:10px;margin-top:10px;flex-wrap:wrap">'+
+ (V.gained.length?Object.keys(counts).map(o=>'<b><span style="color:'+ORE_COLORS[o]+'">■</span> '+ORE_NAME[o]+'×'+counts[o]+'</b>').join(""):'<b style="color:#6F6F6F">つぎは ブロックを ほろう!</b>')+'</div>'+
+ builds.map(m=>'<div class="pop" style="margin-top:14px"><div style="font-weight:900;color:#B5402F">🎉 あたらしい建物「'+m.name+'」が たった!</div>'+
+ '<div style="display:flex;justify-content:center;margin-top:6px">'+sprite(SPRITES[m.key],9)+'</div></div>').join("")+'</div>'+
+ '<button class="bb" style="width:100%;margin-top:16px;padding:14px;background:#5BA84A;color:#fff;font-size:18px" onclick="startQuiz()">もう一回 さいくつ!</button>'+
+ '<button class="bb" style="width:100%;margin-top:10px;padding:12px;background:#C89A5B;font-size:16px" onclick="go(\'home\')">ワールドにもどる</button></div>';}
+
+/* ---------- ボスせん ---------- */
+window.startBoss=ui=>{ac();SFX.hit();
+ /* 書ける重視:前半は書き(えらぶ)、とどめの3問は手書き! */
+ const qs=shuffle(UNITS[ui].list.map(e=>mk(e,ui))).slice(0,8).map((e,i)=>makeQ(e,i<5?"write":"tegaki"));
+ V={screen:"boss",qs,i:0,hp:8,hearts:3,picked:null,reveal:false,unit:ui};render();};
+window.bossPick=o=>{const q=V.qs[V.i];if(V.picked)return;const ok=o===q.answer;
+ applyAnswer(q.entry,ok,3);ok?SFX.hit():SFX.bad();
+ V.picked=o;if(ok)V.hp--;else V.hearts--;render();};
+window.bossReveal=()=>{SFX.tap();V.reveal=true;render();};
+window.bossSelf=ok=>{const q=V.qs[V.i];if(V.picked)return;
+ applyAnswer(q.entry,ok,ok?5:0);ok?SFX.hit():SFX.bad();
+ V.picked=ok?"○":"✕";if(ok)V.hp--;else V.hearts--;render();};
+window.bossNext=()=>{SFX.tap();V.i=Math.min(V.i+1,V.qs.length-1);V.picked=null;V.reveal=false;render();};
+window.bossEnd=win=>{if(win){S.bosses.push(V.unit);S.blocks.diamond=(S.blocks.diamond||0)+3;S.total+=3;persist();}go("home");};
+function renderBoss(){
+ const win=V.hp<=0,lose=V.hearts<=0;
+ if(win||lose){if(win)setTimeout(SFX.fanfare,200);
+  app.innerHTML='<div style="text-align:center;padding-top:30px">'+
+  '<div style="display:flex;justify-content:center;opacity:'+(win?.35:1)+';transform:'+(win?'rotate(90deg)':'none')+';transition:all .5s">'+sprite(SPRITES.golem,12)+'</div>'+
+  '<div class="pix" style="font-size:23px;margin-top:8px">'+(win?'岩ゴーレムを たおした!':'ゴーレムに まけた…')+'</div>'+
+  '<div style="margin-top:10px;font-weight:700;color:#fff;text-shadow:1px 1px 0 #2B2118">'+(win?'ごほうび:ダイヤ×3 ゲット!':'ふくしゅうして もう一回 ちょうせんしよう!')+'</div>'+
+  '<button class="bb" style="margin-top:18px;padding:12px 40px;background:#5BA84A;color:#fff;font-size:17px" onclick="bossEnd('+win+')">ワールドへ</button></div>';return;}
+ const q=V.qs[V.i];
+ const bossTop='<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0;gap:8px">'+
+ '<div class="pix" style="font-size:15px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">👊 ボスせん「'+UNITS[V.unit].name+'」</div>'+
+ '<div style="font-size:18px">'+"❤".repeat(V.hearts)+"🖤".repeat(3-V.hearts)+'</div>'+
+ '<button class="bb" style="padding:7px 12px;background:#E07A6B;font-size:13px" onclick="quitToHome()">✕</button></div>'+
+ '<div style="display:flex;align-items:center;gap:12px;background:rgba(43,33,24,.7);border-radius:12px;padding:12px">'+
+ '<div'+(V.picked==="○"||V.picked===q.answer?' style="animation:shake .3s"':'')+'>'+sprite(SPRITES.golem,9)+'</div>'+
+ '<div style="flex:1"><div style="font-size:12px;color:#fff;font-weight:700">ゴーレムHP</div>'+
+ '<div style="height:14px;background:#2B2118;border-radius:6px;margin-top:4px"><div style="height:100%;width:'+(V.hp/8*100)+'%;background:#B5402F;border-radius:6px;transition:width .3s"></div></div></div></div>';
+ if(q.type==="tegaki"){
+  app.innerHTML=bossTop+
+  '<div class="card rise" style="text-align:center;margin-top:12px;padding:16px 12px;background:#FFE9E0">'+
+  '<div style="font-size:13px;font-weight:900;color:#B5402F">⚔ とどめは手書き!□の漢字を書け!</div>'+
+  '<div style="font-size:36px;font-weight:900;margin:6px 0 2px;letter-spacing:3px">'+esc(q.prompt)+'</div>'+
+  '<div style="font-size:16px;font-weight:700;color:#6F6F6F">(よみ:'+esc(q.sub)+')</div>'+
+  '<div style="margin-top:8px">'+tegakiHtml(q.answer,false)+'</div>'+
+  (!V.reveal&&!V.picked?'<button class="bb" style="width:100%;margin-top:10px;padding:12px;background:#F2C14E;font-size:16px" onclick="bossReveal()">答えを見る</button>':'')+
+  (V.reveal&&!V.picked?'<div class="pop" style="margin-top:8px"><div style="display:inline-block;font-size:56px;font-family:\'Hiragino Mincho ProN\',serif;line-height:1.1'+([...q.answer].length>1?';writing-mode:vertical-rl':'')+'">'+esc(q.answer)+'</div>'+
+   '<div style="display:flex;gap:8px;margin-top:6px">'+
+   '<button class="bb" style="flex:1;padding:12px;background:#7CCB6B;font-size:16px" onclick="bossSelf(true)">○ 書けた!攻撃!</button>'+
+   '<button class="bb" style="flex:1;padding:12px;background:#E07A6B;font-size:16px" onclick="bossSelf(false)">✕ まだ</button></div></div>':'')+'</div>'+
+  (V.picked?'<div style="text-align:center;margin-top:12px">'+
+  '<div style="color:#fff;font-weight:900;text-shadow:1px 1px 0 #2B2118">'+(V.picked==="○"?'✍ クリティカルヒット!':'ミス!「'+esc(q.answer)+'」をなぞって練習しよう')+'</div>'+
+  '<button class="bb" style="margin-top:8px;padding:10px 36px;background:#5BA84A;color:#fff;font-size:16px" onclick="bossNext()">つぎへ ▶</button></div>':'');
+  bindCanvas();return;}
+ app.innerHTML=bossTop+
+ '<div style="margin-top:12px">'+questionCard(q)+'</div>'+
+ '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px">'+
+ q.opts.map(o=>{let cls="bb opt"+(q.type==="write"?" kj":"");
+  if(V.picked){if(o===q.answer)cls+=" good";else if(o===V.picked)cls+=" bad";}
+  return '<button class="'+cls+'" '+(V.picked?'disabled':'onclick="bossPick(\''+esc(o)+'\')"')+'>'+esc(o)+'</button>';}).join("")+'</div>'+
+ (V.picked?'<div style="text-align:center;margin-top:12px">'+
+ '<div style="color:#fff;font-weight:900;text-shadow:1px 1px 0 #2B2118">'+(V.picked===q.answer?'こうげき せいこう!':'ミス!正解は「'+esc(q.answer)+'」('+esc(q.entry.w)+'/'+esc(q.entry.r)+')')+'</div>'+
+ '<button class="bb" style="margin-top:8px;padding:10px 36px;background:#5BA84A;color:#fff;font-size:16px" onclick="bossNext()">つぎへ ▶</button></div>':'');}
+
+/* ---------- ずかん ---------- */
+function renderZukan(){
+ const lvColor=lv=>lv>=5?ORE_COLORS.diamond:lv>=4?ORE_COLORS.gold:lv>=2?ORE_COLORS.iron:lv>=1?ORE_COLORS.stone:"rgba(232,228,216,.5)";
+ const groups=[...UNITS.map(u=>({name:u.name,items:u.list})),{name:"4年ふりかえり",items:REVIEW4}];
+ const sel=V.sel?BY_K[V.sel]:null;
+ const sinfo=sel?(wordInfo(sel.w)||wordInfo(sel.k)):null;
+ app.innerHTML=header("📖 漢字ずかん","home")+
+ '<div style="font-size:11px;color:#1d4f6b;font-weight:700;margin-bottom:8px">色=おぼえレベル(うすい→石→鉄→金→ダイヤ)/タップで意味・へん/つくりが見られるよ</div>'+
+ (sel?'<div class="card pop" style="position:sticky;top:8px;z-index:5;margin-bottom:10px;padding:12px;background:#FFF8E8">'+
+  '<div style="display:flex;gap:14px;align-items:flex-start">'+
+  '<div style="font-size:58px;font-family:\'Hiragino Mincho ProN\',serif;line-height:1">'+sel.k+'</div>'+
+  '<div style="font-size:13px;line-height:1.7;flex:1"><b>'+esc(sel.w)+'('+esc(sel.r)+')</b> レベル'+lvOf(sel.k)+'<br>'+
+  '🔤 '+esc(sel.yomi||"")+
+  (sinfo&&sinfo.imi?'<br>💡 '+esc(sinfo.imi):'')+
+  (sinfo&&sinfo.rui?'<br>🤝 '+esc(sinfo.rui):(sel.rel.length?'<br>🤝 '+sel.rel.map(esc).join(" / "):''))+
+  (sinfo&&sinfo.bu?'<br>🧱 '+esc(sinfo.bu):(sel.nari?'<br>🧱 '+esc(sel.nari):''))+'</div></div>'+
+  '<button class="bb" style="width:100%;margin-top:8px;padding:9px;background:#9AD7F5;font-size:14px" onclick="go(\'tegakiFree\',{k:\''+sel.k+'\'})">✍ この字を手書きれんしゅう</button></div>':'')+
+ groups.map(g=>'<div style="margin-bottom:14px"><div class="pix" style="font-size:14px">'+g.name+'</div>'+
+ '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:6px">'+
+ g.items.map(e=>'<button class="chip" style="background:'+lvColor(lvOf(e[0]))+'" onclick="V.sel=\''+e[0]+'\';render();SFX.tap();window.scrollTo(0,0)">'+e[0]+'</button>').join("")+'</div></div>').join("");}
+
+/* ---------- 手書きれんしゅう(単体) ---------- */
+function renderTegakiFree(){
+ const e=BY_K[V.k]||pickN(ALL.filter(x=>lvOf(x.k)>=1),1)[0]||ALL[0];V.k=e.k;
+ app.innerHTML=header("✍ 手書きれんしゅう","home")+
+ '<div class="card" style="text-align:center">'+
+ '<div style="font-weight:900;font-size:17px">'+esc(e.w)+'(<span style="color:#B5402F">'+esc(e.r)+'</span>)</div>'+
+ '<div style="font-size:12px;color:#6F6F6F;margin:2px 0 10px">'+esc(e.yomi||"")+'</div>'+
+ tegakiHtml(e.k,true)+
+ '<div style="display:flex;gap:8px;margin-top:12px">'+
+ '<button class="bb" style="flex:1;padding:11px;background:#C89A5B" onclick="SFX.tap();V.k=null;render()">べつの字</button>'+
+ '<button class="bb" style="flex:1;padding:11px;background:#5BA84A;color:#fff" onclick="SFX.good();clearCanvas()">書けた!もう一回</button></div></div>';
+ bindCanvas();}
+
+/* ============================================================
+   かんぺきくん 1週間プラン
+   ============================================================ */
+function renderWeekSetup(){
+ if(!V.picks)V.picks=S.week?S.week.items.filter(i=>!i.whole&&!i.custom).map(i=>i.k):[];
+ if(!V.customs)V.customs=S.week?S.week.items.filter(i=>i.custom||i.whole):[];
+ if(!V.date){const d=new Date(now()+7*DAY);V.date=d.toISOString().slice(0,10);
+  if(S.week)V.date=new Date(S.week.testDate).toISOString().slice(0,10);}
+ const groups=[...UNITS.map(u=>({name:u.name,items:u.list})),{name:"4年ふりかえり",items:REVIEW4}];
+ app.innerHTML=header("📝 かんぺきくん対さく 設定","home")+
+ '<div class="card" style="margin-bottom:10px;background:#FFF3D6"><b style="font-size:15px">📖 かんぺきくんのテストを えらぶ</b>'+
+ '<div style="font-size:12px;font-weight:700;margin:4px 0 8px">今週ならうテストをタップ → その回のことば(テスト+できるかな)が全部セットされるよ</div>'+
+ '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">'+
+ KANPEKI.map((s,i)=>'<button class="chip'+(V.kanpekiIdx===i?' on':'')+'" style="font-size:13px;padding:9px 2px" onclick="loadKanpeki('+i+')">'+s.name.replace("テスト","")+'</button>').join("")+'</div>'+
+ (V.kanpekiIdx!=null?'<div style="font-size:12px;font-weight:700;margin-top:8px;color:#B5402F">えらんだ回:'+KANPEKI[V.kanpekiIdx].name+'「'+KANPEKI[V.kanpekiIdx].title+'」</div>':'')+'</div>'+
+ '<div class="card" style="margin-bottom:10px"><b style="font-size:14px">テストの日</b><input type="date" value="'+V.date+'" onchange="V.date=this.value">'+
+ '<div style="margin-top:10px"><b style="font-size:14px">れんしゅうすることば('+(V.picks.length+V.customs.length)+'こ)</b>'+
+ '<div style="font-size:15px;font-weight:900;line-height:1.9;min-height:28px">'+V.picks.join(" ")+' '+V.customs.map(c=>c.w).join(" ")+'</div></div>'+
+ '<button class="bb" style="width:100%;margin-top:8px;padding:13px;background:#5BA84A;color:#fff;font-size:16px" onclick="saveWeek()">このプランで はじめる!</button>'+
+ (S.week?'<button class="bb" style="width:100%;margin-top:8px;padding:9px;background:#E07A6B;font-size:13px" onclick="if(confirm(\'今週のプランをけしますか?\')){S.week=null;persist();go(\'home\')}">プランをけす</button>':'')+'</div>'+
+ '<div class="card" style="margin-bottom:10px"><b style="font-size:14px">ことばを追加(自由入力)</b>'+
+ '<div style="display:grid;grid-template-columns:1.4fr 1.4fr;gap:6px;margin-top:6px">'+
+ '<input id="cw" placeholder="ことば 例:税金"><input id="cr" placeholder="よみ 例:ぜいきん"></div>'+
+ '<button class="bb" style="width:100%;margin-top:8px;padding:10px;background:#F2C14E" onclick="addCustom()">+ 追加する</button>'+
+ (V.customs.length?'<div style="font-size:13px;margin-top:8px">'+V.customs.map((c,i)=>'<span style="display:inline-block;background:#FFF3D6;border:2px solid #2B2118;border-radius:6px;padding:2px 8px;margin:2px">'+esc(c.w)+'('+esc(c.r)+') <b onclick="V.customs.splice('+i+',1);render()" style="color:#B5402F;cursor:pointer">✕</b></span>').join("")+'</div>':'')+'</div>'+
+ '<div class="pix" style="font-size:14px;margin-bottom:6px">漢字一覧から1字ずつえらぶ</div>'+
+ groups.map(g=>'<div style="margin-bottom:12px"><div class="pix" style="font-size:14px">'+g.name+'</div>'+
+ '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:6px">'+
+ g.items.map(e=>'<button class="chip'+(V.picks.includes(e[0])?' on':'')+'" onclick="togglePick(\''+e[0]+'\')">'+e[0]+'</button>').join("")+'</div></div>').join("");}
+window.loadKanpeki=i=>{SFX.fanfare();const s=KANPEKI[i];V.kanpekiIdx=i;V.picks=[];
+ V.customs=[...s.t.map(e=>({k:"w:"+e[0]+e[1],w:e[0],r:e[1],whole:true,m:true})),
+            ...s.d.map(e=>({k:"w:"+e[0]+e[1],w:e[0],r:e[1],whole:true,m:false}))];
+ render();};
+window.togglePick=k=>{SFX.tap();const i=V.picks.indexOf(k);i>=0?V.picks.splice(i,1):V.picks.push(k);render();};
+window.addCustom=()=>{const w=document.getElementById("cw").value.trim(),r=document.getElementById("cr").value.trim();
+ if(!w||!r){alert("ことばと よみ を入れてね");return;}
+ V.customs.push({k:"w:"+w+r,w,r,custom:true,whole:true,m:true});SFX.good();render();};
+window.saveWeek=()=>{
+ const items=[...V.picks.map(k=>{const e=BY_K[k];return{k:e.k,w:e.w,r:e.r,m:true};}),...V.customs];
+ if(!items.length){alert("ことばを1つ以上えらんでね");return;}
+ /* 1日3語ずつに区切る(復習元として日ごとにグループ化) */
+ const perDay=3, days=[];
+ for(let i=0;i<items.length;i+=perDay)days.push(items.slice(i,i+perDay));
+ S.week={items,days,testDate:new Date(V.date+"T18:00:00").getTime(),doneDays:{},dayCursor:0,
+  testName:V.kanpekiIdx!=null?KANPEKI[V.kanpekiIdx].name:null};persist();SFX.fanfare();go("home");};
+
+/* 今日の練習:えらんだことばを全部1回ずつ(レベルに合わせて出題形式が変化) */
+const weekEntry=it=>{
+ if(it.whole)return{k:it.k,w:it.w,r:it.r,whole:true,unit:9,yomi:"",nari:"",rel:[]};
+ const e=BY_K[it.k]||{k:it.k,w:it.w,r:it.r,yomi:"",nari:"",rel:[],unit:9};
+ return{...e,w:it.w,r:it.r};};
+window.startWeekDrill=()=>{ac();SFX.tap();
+ const w=S.week, c=w.dayCursor||0;
+ const today=(w.days&&w.days[c])||w.items;
+ const yest=c>0&&w.days?w.days[c-1]:[];
+ /* 前日の復習(手書き)→ 今日の新しい語(読み/書き/手書きはレベルで自動) */
+ const reviewQs=shuffle(yest).map(it=>{const q=makeQ(weekEntry(it),"tegaki");q.phase="review";return q;});
+ const newQs=shuffle(today).map(it=>{const lv=lvOf(it.k);
+  const q=makeQ(weekEntry(it), lv<1?"read":lv<2?"write":"tegaki");q.phase="new";return q;});
+ const qs=[...reviewQs,...newQs];
+ V={screen:"week",qs,i:0,correct:0,picked:null,reveal:false,mock:false,daily:true,dayNo:c+1,
+  reviewCount:reviewQs.length,
+  showCard:false};
+ const q0=qs[0];V.showCard=q0.phase==="new"&&(!S.recs[q0.entry.k]||lvOf(q0.entry.k)<1);
+ render();};
+window.startMock=()=>{ac();SFX.hit();
+ const pool=S.week.items.filter(i=>i.m!==false);
+ const qs=shuffle(pool.length?pool:S.week.items).map(it=>makeQ(weekEntry(it),"tegaki"));
+ V={screen:"week",qs,i:0,correct:0,picked:null,reveal:false,mock:true,showCard:false};render();};
+window.weekPick=o=>{const q=V.qs[V.i];if(V.picked)return;const ok=o===q.answer;
+ applyAnswer(q.entry,ok,ok?3:0);ok?SFX.good():SFX.bad();V.picked=o;if(ok)V.correct++;render();};
+window.weekReveal=()=>{SFX.tap();V.reveal=true;render();};
+window.weekSelf=ok=>{const q=V.qs[V.i];applyAnswer(q.entry,ok,ok?(V.mock?4:3):0);ok?SFX.good():SFX.bad();V.picked=ok?"○":"✕";if(ok)V.correct++;render();};
+window.weekNext=()=>{SFX.tap();
+ if(V.i+1>=V.qs.length){
+  if(!V.mock){S.week.doneDays[todayStr()]=true;
+   if(V.daily){const w=S.week,total=w.days?w.days.length:1;
+    if((w.dayCursor||0)<total-1)w.dayCursor=(w.dayCursor||0)+1;}
+   persist();}
+  V.done=true;render();return;}
+ V.i++;V.picked=null;V.reveal=false;
+ const q=V.qs[V.i];
+ V.showCard=(q.phase==="new")&&(!S.recs[q.entry.k]||lvOf(q.entry.k)<1);
+ render();};
+function renderWeek(){
+ if(V.done){const perfect=V.correct===V.qs.length;if(perfect)setTimeout(SFX.fanfare,200);
+  const score=Math.round(V.correct/V.qs.length*100);
+  const w=S.week,totalDays=w&&w.days?w.days.length:1;
+  const moreDays=w&&((w.dayCursor||0)<totalDays-1);
+  let msg;
+  if(V.mock)msg=perfect?'パーフェクト!テスト本番もバッチリ!🎉':'まちがえたことばは あとで自動で出てくるよ。本番までに もう一度!';
+  else if(V.daily)msg=moreDays?'よくがんばったね!あしたは 今日の3語をおさらいしてから、つぎの3語にすすむよ 🌱':'これで全部の語をやったよ!あとは「もぎテスト」でくり返して 100点をめざそう 🏆';
+  else msg=perfect?'パーフェクト!🎉':'まちがえたことばは あとで自動で出てくるよ。';
+  app.innerHTML='<div style="text-align:center;padding-top:24px">'+
+  '<div class="pix" style="font-size:23px">'+(V.mock?'もぎテスト おわり!':(V.daily?(V.dayNo+'日目 かんりょう!'):'今日の練習 かんりょう!'))+'</div>'+
+  '<div class="card pop" style="margin-top:14px"><div style="font-size:26px;font-weight:900">'+
+  (V.mock?score+'点 <span style="font-size:15px">('+V.correct+'/'+V.qs.length+')</span>':V.correct+'/'+V.qs.length)+'</div>'+
+  '<div style="font-weight:700;margin-top:6px">'+msg+'</div></div>'+
+  '<button class="bb" style="width:100%;margin-top:16px;padding:13px;background:#C89A5B;font-size:16px" onclick="go(\'home\')">ホームへ</button></div>';return;}
+ const q=V.qs[V.i];
+ if(V.showCard){app.innerHTML=header("📝 まず おぼえよう!",null,true)+
+  learnCardHtml(q.entry,"おぼえた!もんだいへ ▶","V.showCard=false;SFX.tap();render()");bindCanvas();return;}
+ let body="";
+ if(q.type==="tegaki"){
+  const ansFs=q.answer.length>3?34:q.answer.length>1?46:60;
+  body='<div class="card rise" style="text-align:center;padding:18px 12px">'+
+  '<div style="font-size:13px;font-weight:700;color:#6F6F6F">'+
+  (q.whole?'✍ 漢字で書こう(送りがなも!)':'□の漢字を 書いてみよう')+(V.mock?'(テスト本番のつもりで!)':'')+'</div>'+
+  '<div style="font-size:'+(q.whole?34:38)+'px;font-weight:900;margin:8px 0 2px;letter-spacing:3px">'+esc(q.prompt)+'</div>'+
+  (q.sub?'<div style="font-size:17px;font-weight:700;color:#6F6F6F">(よみ:'+esc(q.sub)+')</div>':'')+
+  '<div style="margin-top:10px">'+tegakiHtml(q.answer,false)+'</div>'+
+  (!V.reveal&&!V.picked?'<button class="bb" style="width:100%;margin-top:12px;padding:12px;background:#F2C14E;font-size:16px" onclick="weekReveal()">答えを見る</button>':'')+
+  (V.reveal&&!V.picked?'<div class="pop" style="margin-top:10px"><div style="font-size:'+ansFs+'px;font-family:\'Hiragino Mincho ProN\',serif;writing-mode:vertical-rl;display:inline-block;line-height:1.1">'+esc(q.answer)+'</div>'+
+   '<div style="font-weight:700;font-size:14px;margin-top:6px">自分の字とくらべてみよう!送りがなも合ってる?</div>'+
+   '<div style="display:flex;gap:8px;margin-top:8px">'+
+   '<button class="bb" style="flex:1;padding:12px;background:#7CCB6B;font-size:16px" onclick="weekSelf(true)">○ 書けた!</button>'+
+   '<button class="bb" style="flex:1;padding:12px;background:#E07A6B;font-size:16px" onclick="weekSelf(false)">✕ まだ</button></div></div>':'')+
+  '</div>';
+ } else {
+  body=questionCard(q)+'<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px">'+
+  q.opts.map(o=>{let cls="bb opt"+(q.type==="write"&&!q.whole?" kj":"");
+   if(V.picked){if(o===q.answer)cls+=" good";else if(o===V.picked)cls+=" bad";}
+   return '<button class="'+cls+'" style="'+(q.whole?'font-size:24px':'')+'" '+(V.picked?'disabled':'onclick="weekPick(\''+esc(o)+'\')"')+'>'+esc(o)+'</button>';}).join("")+'</div>';
+ }
+ let phaseBanner="";
+ if(V.daily&&!V.mock){
+  const isReview=q.phase==="review";
+  phaseBanner='<div style="text-align:center;font-weight:900;font-size:13px;color:#fff;background:'+(isReview?'#7B68A6':'#5BA84A')+';border-radius:8px;padding:6px;margin-bottom:8px">'+
+   (isReview?'🔁 まずは 前日の3語を おさらい('+(V.i+1)+'/'+V.reviewCount+')':'✨ 今日の あたらしい3語')+'</div>';
+ }
+ app.innerHTML=header((V.mock?"📝 もぎテスト ":"📝 "+(V.daily?(V.dayNo+"日目 "):"今日の練習 "))+(V.i+1)+"/"+V.qs.length,null,true)+
+ '<div style="height:10px;background:rgba(43,33,24,.3);border-radius:6px;margin-bottom:12px"><div style="height:100%;width:'+(V.i/V.qs.length*100)+'%;background:#F2C14E;border-radius:6px"></div></div>'+
+ phaseBanner+
+ body+
+ (V.picked?'<div class="pop" style="text-align:center;margin-top:12px">'+
+  (q.type!=="tegaki"&&V.picked!==q.answer?'<div style="background:rgba(43,33,24,.85);color:#fff;border-radius:10px;padding:8px 12px;font-weight:700;font-size:14px">正解は「'+esc(q.answer)+'」/'+esc(q.entry.w)+'('+esc(q.entry.r)+')</div>':'')+
+  '<button class="bb" style="margin-top:10px;padding:12px 40px;background:#5BA84A;color:#fff;font-size:17px" onclick="weekNext()">'+(V.i+1>=V.qs.length?'けっか ▶':'つぎへ ▶')+'</button></div>':'');
+ if(q.type==="tegaki")bindCanvas();}
+
+/* ---------- ルーター ---------- */
+window.go=go;
+function render(){
+ switch(V.screen){
+  case "home":renderHome();break;
+  case "quiz":renderQuiz();break;
+  case "result":renderResult();break;
+  case "boss":renderBoss();break;
+  case "zukan":renderZukan();break;
+  case "tegakiFree":renderTegakiFree();break;
+  case "weekSetup":renderWeekSetup();break;
+  case "week":renderWeek();break;
+  default:renderHome();}}
+
+(async()=>{S=(await loadSave())||JSON.parse(JSON.stringify(FRESH));
+ if(S.sound===undefined)S.sound=true;if(!S.blocks)S.blocks=FRESH.blocks;if(!S.recs)S.recs={};if(!S.bosses)S.bosses=[];
+ render();})();
+</script>
+</body>
+</html>
